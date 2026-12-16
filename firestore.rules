@@ -1,0 +1,163 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function nonEmptyString(value) {
+      return value is string && value.matches('.*\\S.*');
+    }
+
+    function validStringListItem(values, index) {
+      return values.size() <= index
+        || (values[index] is string
+          && values[index].matches('.*\\S.*'));
+    }
+
+    function validStringList(values) {
+      // Rules have no iteration, so bound the list to validate every entry.
+      return values is list
+        && values.size() > 0
+        && values.size() <= 10
+        && validStringListItem(values, 0)
+        && validStringListItem(values, 1)
+        && validStringListItem(values, 2)
+        && validStringListItem(values, 3)
+        && validStringListItem(values, 4)
+        && validStringListItem(values, 5)
+        && validStringListItem(values, 6)
+        && validStringListItem(values, 7)
+        && validStringListItem(values, 8)
+        && validStringListItem(values, 9);
+    }
+
+    function validUserProfile(data, userId) {
+      return data.uid == userId
+        && nonEmptyString(data.name)
+        && nonEmptyString(data.email)
+        && data.role == 'user'
+        && data.bio is string;
+    }
+
+    function validRecipe(data) {
+      return data.id is string
+        && nonEmptyString(data.title)
+        && nonEmptyString(data.description)
+        && validStringList(data.ingredients)
+        && validStringList(data.instructions)
+        && nonEmptyString(data.category)
+        && nonEmptyString(data.cuisine)
+        && data.imageUrl is string
+        && data.imageUrl.matches('https://.*\\S.*')
+        && nonEmptyString(data.authorId)
+        && nonEmptyString(data.authorName)
+        && data.isApproved is bool
+        && data.prepMinutes is int
+        && data.prepMinutes >= 0
+        && data.cookMinutes is int
+        && data.cookMinutes >= 0
+        && data.difficulty in ['Easy', 'Medium', 'Hard']
+        && data.servings is int
+        && data.servings >= 1
+        && (data.rating is int || data.rating is float)
+        && data.rating >= 0
+        && data.rating <= 5;
+    }
+
+    function canFavoriteRecipe(recipeId) {
+      let recipePath = /databases/$(database)/documents/recipes/$(recipeId);
+      return exists(recipePath)
+        && get(recipePath).data.isApproved == true;
+    }
+
+    match /users/{userId} {
+      allow create: if isOwner(userId)
+        && validUserProfile(request.resource.data, userId)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'uid', 'name', 'email', 'role', 'bio', 'createdAt'
+        ]);
+
+      allow read: if isOwner(userId) || isAdmin();
+
+      allow update: if isAdmin()
+        || (isOwner(userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.role == resource.data.role
+          && nonEmptyString(request.resource.data.name)
+          && request.resource.data.bio is string
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'bio', 'email']));
+
+      allow delete: if isAdmin();
+    }
+
+    match /recipes/{recipeId} {
+      allow read: if isAdmin()
+        || resource.data.isApproved == true
+        || (signedIn() && resource.data.authorId == request.auth.uid);
+
+      allow create: if validRecipe(request.resource.data)
+        && request.resource.data.id == recipeId
+        && request.resource.data.createdAt == request.time
+        && (isAdmin()
+          || (signedIn()
+            && request.resource.data.authorId == request.auth.uid
+            && request.resource.data.isApproved == false
+            && request.resource.data.rating == 5))
+        && request.resource.data.keys().hasOnly([
+          'id', 'title', 'description', 'ingredients', 'instructions',
+          'category', 'cuisine', 'imageUrl', 'authorId', 'authorName',
+          'isApproved', 'prepMinutes', 'cookMinutes', 'difficulty',
+          'servings', 'rating', 'createdAt'
+        ]);
+
+      allow update: if validRecipe(request.resource.data)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (isAdmin()
+          || (signedIn()
+            && resource.data.authorId == request.auth.uid
+            && request.resource.data.authorId == resource.data.authorId
+            && request.resource.data.isApproved == resource.data.isApproved
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly([
+                'title', 'description', 'ingredients', 'instructions',
+                'category', 'cuisine', 'imageUrl', 'prepMinutes', 'cookMinutes',
+                'difficulty', 'servings'
+              ])));
+
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.authorId == request.auth.uid);
+    }
+
+    match /favorites/{favoriteId} {
+      allow read: if isOwner(resource.data.userId);
+
+      allow create, update: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.recipeId is string
+        && favoriteId == request.auth.uid + '_' + request.resource.data.recipeId
+        && canFavoriteRecipe(request.resource.data.recipeId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'userId', 'recipeId', 'createdAt'
+        ]);
+
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+  }
+}

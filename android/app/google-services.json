@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "950267374762",
+    "project_id": "dishdiary-app",
+    "storage_bucket": "dishdiary-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:950267374762:android:11cdcdb71c929e2a0cb4d3",
+        "android_client_info": {
+          "package_name": "com.example.dishdiary"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAOlQ88s0AFdf9wRUygiImE-pqMrP76ta4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

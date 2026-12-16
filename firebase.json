@@ -1,0 +1,36 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "emulators": {
+    "auth": {
+      "port": 9099
+    },
+    "firestore": {
+      "port": 8080
+    },
+    "ui": {
+      "enabled": false
+    }
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "dishdiary-app",
+          "appId": "1:950267374762:android:11cdcdb71c929e2a0cb4d3",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "dishdiary-app",
+          "configurations": {
+            "android": "1:950267374762:android:11cdcdb71c929e2a0cb4d3",
+            "web": "1:950267374762:web:935c297c4d1624300cb4d3"
+          }
+        }
+      }
+    }
+  }
+}
