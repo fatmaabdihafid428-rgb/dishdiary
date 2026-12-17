@@ -78,7 +78,7 @@ class RecipeFormScreen extends StatefulWidget {
   const RecipeFormScreen({super.key, this.recipe, required this.onSave});
 
   final RecipeModel? recipe;
-  final ValueChanged<RecipeModel> onSave;
+  final Future<void> Function(RecipeModel) onSave;
 
   @override
   State<RecipeFormScreen> createState() => _RecipeFormScreenState();
@@ -95,7 +95,18 @@ class _RecipeFormScreenState extends State<RecipeFormScreen> {
   late final TextEditingController _cook;
   late final TextEditingController _servings;
   String _cuisine = 'Somali';
+  String _category = 'Dinner';
   String _difficulty = 'Easy';
+  bool _saving = false;
+  String? _error;
+
+  static const _mealCategories = [
+    'Breakfast',
+    'Lunch',
+    'Dinner',
+    'Snack',
+    'Dessert',
+  ];
 
   static const _placeholderImage =
       'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=1200&q=85';
@@ -115,6 +126,7 @@ class _RecipeFormScreenState extends State<RecipeFormScreen> {
     _cook = TextEditingController(text: '${recipe?.cookMinutes ?? 30}');
     _servings = TextEditingController(text: '${recipe?.servings ?? 4}');
     _cuisine = recipe?.cuisine ?? 'Somali';
+    _category = recipe?.category ?? 'Dinner';
     _difficulty = recipe?.difficulty ?? 'Easy';
   }
 
@@ -134,6 +146,8 @@ class _RecipeFormScreenState extends State<RecipeFormScreen> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.recipe != null;
+    final categories = [..._mealCategories];
+    if (!categories.contains(_category)) categories.insert(0, _category);
     return Scaffold(
       appBar: AppBar(title: Text(editing ? 'Edit recipe' : 'Add a recipe')),
       body: Form(
@@ -191,17 +205,29 @@ class _RecipeFormScreenState extends State<RecipeFormScreen> {
                   setState(() => _cuisine = value ?? _cuisine),
             ),
             const SizedBox(height: 15),
+            _label('Meal category'),
+            DropdownButtonFormField<String>(
+              initialValue: _category,
+              decoration: const InputDecoration(),
+              items: categories
+                  .map(
+                    (value) =>
+                        DropdownMenuItem(value: value, child: Text(value)),
+                  )
+                  .toList(),
+              onChanged: _saving
+                  ? null
+                  : (value) => setState(() => _category = value ?? _category),
+            ),
+            const SizedBox(height: 15),
             _label('Food photo URL'),
             TextFormField(
               controller: _image,
               keyboardType: TextInputType.url,
               decoration: const InputDecoration(
-                hintText: 'Paste an Unsplash photo URL',
+                hintText: 'Paste a secure image URL',
               ),
-              validator: (value) =>
-                  value == null || !value.startsWith('https://')
-                  ? 'Enter a secure image URL'
-                  : null,
+              validator: _validateImageUrl,
             ),
             const SizedBox(height: 15),
             Row(
@@ -251,10 +277,46 @@ class _RecipeFormScreenState extends State<RecipeFormScreen> {
               validator: _listRequired,
             ),
             const SizedBox(height: 22),
+            if (_error != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.errorContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _error!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onErrorContainer,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             ElevatedButton.icon(
-              onPressed: _save,
-              icon: Icon(editing ? Icons.save_rounded : Icons.add_rounded),
-              label: Text(editing ? 'Save changes' : 'Add to my recipes'),
+              onPressed: _saving ? null : _save,
+              icon: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Icon(editing ? Icons.save_rounded : Icons.add_rounded),
+              label: Text(
+                _saving
+                    ? 'Saving...'
+                    : editing
+                    ? 'Save changes'
+                    : 'Add to my recipes',
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              onPressed: _saving ? null : () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
             ),
             const SizedBox(height: 10),
             const Text(
@@ -325,14 +387,22 @@ class _RecipeFormScreenState extends State<RecipeFormScreen> {
     return null;
   }
 
-  void _save() {
+  String? _validateImageUrl(String? value) {
+    final uri = Uri.tryParse(value?.trim() ?? '');
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      return 'Enter a valid secure image URL';
+    }
+    return null;
+  }
+
+  Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     final prior = widget.recipe;
     final recipe = RecipeModel(
       id: prior?.id ?? 'user-${DateTime.now().microsecondsSinceEpoch}',
       name: _name.text.trim(),
       cuisine: _cuisine,
-      category: _cuisine,
+      category: _category,
       description: _description.text.trim(),
       imageUrl: _image.text.trim(),
       prepMinutes: int.parse(_prep.text),
@@ -350,10 +420,22 @@ class _RecipeFormScreenState extends State<RecipeFormScreen> {
           .where((line) => line.isNotEmpty)
           .toList(),
       isSample: false,
-      isApproved: prior?.isApproved ?? true,
+      isApproved: prior?.isApproved ?? false,
       author: prior?.author ?? 'You',
+      authorId: prior?.authorId,
+      createdAt: prior?.createdAt,
       rating: prior?.rating ?? 5,
     );
-    widget.onSave(recipe);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.onSave(recipe);
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Could not save recipe: $error');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 }

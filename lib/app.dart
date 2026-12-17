@@ -71,6 +71,7 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
         setState(() {
           _isAuthenticated = user != null;
           _user = user ?? const UserModel(name: 'Guest', email: '');
+          if (user != null) _onboarding = false;
         });
         _recipes.bindUser(user?.uid, isAdmin: user?.role == 'admin');
       },
@@ -142,10 +143,10 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
   }
 
   Widget _mainShell() {
-    final approved = _recipes.approved;
+    final browseable = _recipes.browseable;
     final pages = <Widget>[
       HomeScreen(
-        recipes: approved,
+        recipes: browseable,
         userName: _user.name.split(' ').first,
         isFavorite: _recipes.isFavorite,
         onFavorite: _toggleFavorite,
@@ -155,7 +156,7 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
         onExplore: () => setState(() => _tab = 1),
       ),
       ExploreScreen(
-        recipes: approved,
+        recipes: browseable,
         isFavorite: _recipes.isFavorite,
         onFavorite: _toggleFavorite,
         onRecipe: _openRecipe,
@@ -251,7 +252,7 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
   }
 
   Future<void> _openRecipe(RecipeModel recipe) async {
-    await Navigator.of(context).push<void>(
+    await _navigatorKey.currentState!.push<void>(
       MaterialPageRoute(
         builder: (context) => RecipeDetailsScreen(
           recipe: recipe,
@@ -275,10 +276,10 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
   }
 
   void _openSearch() {
-    Navigator.of(context).push<void>(
+    _navigatorKey.currentState!.push<void>(
       MaterialPageRoute(
         builder: (context) => SearchScreen(
-          recipes: _recipes.approved,
+          recipes: _recipes.browseable,
           isFavorite: _recipes.isFavorite,
           onFavorite: _toggleFavorite,
           onRecipe: _openRecipe,
@@ -288,11 +289,11 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
   }
 
   void _openCategory(String category) {
-    Navigator.of(context).push<void>(
+    _navigatorKey.currentState!.push<void>(
       MaterialPageRoute(
         builder: (context) => CategoryScreen(
           category: category,
-          recipes: _recipes.approved,
+          recipes: _recipes.browseable,
           isFavorite: _recipes.isFavorite,
           onFavorite: _toggleFavorite,
           onRecipe: _openRecipe,
@@ -310,30 +311,29 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
       _openAuth();
       return;
     }
-    final saved = await Navigator.of(context).push<RecipeModel>(
+    final saved = await _navigatorKey.currentState!.push<RecipeModel>(
       MaterialPageRoute(
         builder: (context) => RecipeFormScreen(
           recipe: recipe,
-          onSave: (value) => Navigator.of(context).pop(value),
+          onSave: (value) async {
+            await _recipes.save(value);
+            if (mounted && context.mounted) {
+              Navigator.of(context).pop(value);
+            }
+          },
         ),
       ),
     );
     if (saved == null || !mounted) return;
-    try {
-      await _recipes.save(saved);
-      if (!mounted) return;
-      if (!admin && recipe == null) setState(() => _tab = 3);
-      _showMessage(
-        recipe == null ? 'Recipe submitted for review' : 'Recipe changes saved',
-      );
-    } catch (error) {
-      if (mounted) _showMessage('Could not save recipe: $error');
-    }
+    if (!admin && recipe == null) setState(() => _tab = 3);
+    _showMessage(
+      recipe == null ? 'Recipe submitted for review' : 'Recipe changes saved',
+    );
   }
 
   Future<void> _confirmDelete(RecipeModel recipe) async {
     final confirmed = await showDialog<bool>(
-      context: context,
+      context: _navigatorKey.currentContext!,
       builder: (context) => AlertDialog(
         title: const Text('Delete this recipe?'),
         content: Text('${recipe.name} will be removed from your cookbook.'),
@@ -358,7 +358,7 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
       return;
     }
     if (!mounted) return;
-    Navigator.of(context).pop();
+    _navigatorKey.currentState!.pop();
     _showMessage('Recipe deleted');
   }
 
@@ -368,7 +368,7 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
       _openAuth();
       return;
     }
-    Navigator.of(context).push<void>(
+    _navigatorKey.currentState!.push<void>(
       MaterialPageRoute(
         builder: (context) => EditProfileScreen(
           user: _user,
@@ -394,7 +394,7 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
   }
 
   void _openSettings() {
-    Navigator.of(context).push<void>(
+    _navigatorKey.currentState!.push<void>(
       MaterialPageRoute(
         builder: (context) => SettingsScreen(onAbout: _openAbout),
       ),
@@ -402,9 +402,9 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
   }
 
   void _openAbout() {
-    Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (context) => const AboutScreen()));
+    _navigatorKey.currentState!.push<void>(
+      MaterialPageRoute(builder: (context) => const AboutScreen()),
+    );
   }
 
   void _openAuth({bool register = false, bool replace = false}) {
@@ -433,9 +433,9 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
       ),
     );
     if (replace) {
-      Navigator.of(context).pushReplacement(route);
+      _navigatorKey.currentState!.pushReplacement(route);
     } else {
-      Navigator.of(context).push(route);
+      _navigatorKey.currentState!.push(route);
     }
   }
 
@@ -444,7 +444,7 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
       _showMessage('Administrator access is required.');
       return;
     }
-    Navigator.of(context).push<void>(
+    _navigatorKey.currentState!.push<void>(
       MaterialPageRoute(
         builder: (context) => AdminDashboardScreen(
           recipeCount: _recipes.approved.length,
@@ -462,7 +462,7 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
       _showMessage('Administrator access is required.');
       return;
     }
-    Navigator.of(context).push<void>(
+    _navigatorKey.currentState!.push<void>(
       MaterialPageRoute(
         builder: (context) => StatefulBuilder(
           builder: (context, refresh) => ManageRecipesScreen(
@@ -489,7 +489,7 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
 
   Future<bool> _confirmAdminDelete(RecipeModel recipe) async {
     return await showDialog<bool>(
-          context: context,
+          context: _navigatorKey.currentContext!,
           builder: (context) => AlertDialog(
             title: const Text('Delete recipe?'),
             content: Text('Remove ${recipe.name} from the recipe library?'),
@@ -513,7 +513,7 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
       _showMessage('Administrator access is required.');
       return;
     }
-    Navigator.of(context).push<void>(
+    _navigatorKey.currentState!.push<void>(
       MaterialPageRoute(
         builder: (context) => StatefulBuilder(
           builder: (context, refresh) => RecipeApprovalScreen(
@@ -552,7 +552,7 @@ class _DishDiaryAppState extends State<DishDiaryApp> {
       _showMessage('Administrator access is required.');
       return;
     }
-    Navigator.of(context).push<void>(
+    _navigatorKey.currentState!.push<void>(
       MaterialPageRoute(
         builder: (context) => AdminUsersScreen(
           users: _recipes.users,

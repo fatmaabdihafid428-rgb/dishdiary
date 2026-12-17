@@ -49,9 +49,12 @@ class RecipeRepository extends ChangeNotifier implements RecipeService {
   ]);
 
   List<RecipeModel> get approved => _merge([
-    if (_demoMode) ..._visibleSamples.where((recipe) => recipe.isApproved),
+    ..._visibleSamples.where((recipe) => recipe.isApproved),
     ..._remoteApproved.values,
   ]);
+
+  List<RecipeModel> get browseable =>
+      _merge([...approved, ...mine.where((recipe) => !recipe.isApproved)]);
 
   List<RecipeModel> get pending => _demoMode
       ? _merge([
@@ -61,7 +64,8 @@ class RecipeRepository extends ChangeNotifier implements RecipeService {
       : List.unmodifiable(_remotePending.values);
 
   List<RecipeModel> get favorites => List.unmodifiable(
-    all.where((recipe) => _favoriteIds.contains(recipe.id)),
+    _merge([...approved, if (_demoMode) ...pending])
+        .where((recipe) => _favoriteIds.contains(recipe.id)),
   );
 
   List<RecipeModel> get mine => _demoMode
@@ -93,7 +97,12 @@ class RecipeRepository extends ChangeNotifier implements RecipeService {
   }
 
   RecipeModel? byId(String id) {
-    for (final recipe in all) {
+    for (final recipe in _merge([
+      ..._visibleSamples.where((recipe) => _demoMode || recipe.isApproved),
+      ..._remoteApproved.values,
+      ..._remoteMine.values,
+      if (_isAdmin) ..._remotePending.values,
+    ])) {
       if (recipe.id == id) return recipe;
     }
     return null;
@@ -201,6 +210,9 @@ class RecipeRepository extends ChangeNotifier implements RecipeService {
     if (recipe.isSample) {
       throw StateError('Sample recipes are read-only.');
     }
+    if (!_demoMode && byId(recipe.id)?.isSample == true) {
+      throw StateError('Sample recipes are read-only.');
+    }
     if (_demoMode) {
       _saveLocally(recipe);
       return;
@@ -285,7 +297,7 @@ class RecipeRepository extends ChangeNotifier implements RecipeService {
       _favoriteIds.add(recipeId);
     }
     _changed();
-    if (_demoMode) return;
+    if (_demoMode || byId(recipeId)?.isSample == true) return;
     try {
       await setFavorite(_auth!.currentUser!.uid, recipeId, !previouslyFavorite);
     } catch (_) {
@@ -318,6 +330,15 @@ class RecipeRepository extends ChangeNotifier implements RecipeService {
     if (currentUid == null || userId != currentUid) {
       throw StateError('You can only change your own favorites.');
     }
+    if (byId(recipeId)?.isSample == true) {
+      if (favorite) {
+        _favoriteIds.add(recipeId);
+      } else {
+        _favoriteIds.remove(recipeId);
+      }
+      _changed();
+      return;
+    }
     final documentId = '${userId}_$recipeId';
     final reference = _firestore!.collection('favorites').doc(documentId);
     if (favorite) {
@@ -338,6 +359,9 @@ class RecipeRepository extends ChangeNotifier implements RecipeService {
       if (recipe != null) _saveLocally(recipe.copyWith(isApproved: true));
       return;
     }
+    if (byId(id)?.isSample == true) {
+      throw StateError('Sample recipes are read-only.');
+    }
     final user = _auth!.currentUser;
     if (user == null || !await _hasAdminClaim(user)) {
       throw StateError('Only an administrator can approve recipes.');
@@ -352,6 +376,9 @@ class RecipeRepository extends ChangeNotifier implements RecipeService {
     if (_demoMode) {
       await delete(id);
       return;
+    }
+    if (byId(id)?.isSample == true) {
+      throw StateError('Sample recipes are read-only.');
     }
     final user = _auth!.currentUser;
     if (user == null || !await _hasAdminClaim(user)) {
@@ -425,7 +452,23 @@ class RecipeRepository extends ChangeNotifier implements RecipeService {
   List<RecipeModel> _merge(Iterable<RecipeModel> recipes) {
     final merged = <String, RecipeModel>{};
     for (final recipe in recipes) {
-      merged[recipe.id] = recipe;
+      var id = recipe.id;
+      final existing = merged[id];
+      if (existing != null && existing.isSample != recipe.isSample) {
+        if (existing.isSample) {
+          var sampleId = 'sample-$id';
+          while (merged.containsKey(sampleId)) {
+            sampleId = 'sample-$sampleId';
+          }
+          merged[sampleId] = existing.copyWith(id: sampleId);
+        } else {
+          id = 'sample-$id';
+          while (merged.containsKey(id)) {
+            id = 'sample-$id';
+          }
+        }
+      }
+      merged[id] = id == recipe.id ? recipe : recipe.copyWith(id: id);
     }
     return List.unmodifiable(merged.values);
   }

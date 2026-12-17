@@ -50,5 +50,29 @@ void main() {
       await repository.reject(pending.id);
       expect(repository.byId(pending.id), isNull);
     });
+
+    test(
+      'keeps sample recipes and personal pending recipes browseable',
+      () async {
+        final repository = RecipeRepository.demo();
+        final sample = sampleRecipes.first;
+        final submission = sample.copyWith(
+          id: 'my-pending-recipe',
+          name: 'My pending recipe',
+          author: 'You',
+          authorId: 'test-user',
+          isSample: false,
+          isApproved: false,
+          createdAt: DateTime(2026),
+        );
+
+        await repository.save(submission);
+
+        expect(repository.browseable, contains(sample));
+        expect(repository.browseable, contains(submission));
+        expect(repository.approved, isNot(contains(submission)));
+        expect(repository.mine, contains(submission));
+      },
+    );
   });
 }

@@ -112,12 +112,36 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
                         ),
                         const SizedBox(height: 7),
                         Text(
-                          '${recipe.cuisine} cuisine  ·  by ${recipe.author}',
+                          '${recipe.cuisine} cuisine  ·  ${recipe.category}  ·  by ${recipe.author}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,
                           ),
                         ),
+                        if (!recipe.isApproved) ...[
+                          const SizedBox(height: 7),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: .18),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: const Text(
+                              'PENDING REVIEW',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
